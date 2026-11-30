@@ -64,8 +64,6 @@ ol{padding-left:20px;margin:8px 0}
 .side .edit{grid-template-columns:1fr}
 .side.manage .st{grid-template-columns:40px 1fr auto auto}
 .side:not(.manage) .x,.side:not(.manage) .add{display:none}
-.tip{position:fixed;z-index:50;max-width:280px;padding:10px 12px;border-radius:8px;background:rgba(10,16,22,.94);border:1px solid var(--line);font-size:14px;line-height:1.4;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.4)}
-.tip b{display:block;font:600 15px Georgia,serif;color:var(--brass);margin-bottom:2px}
 .shead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 .shead b{font:600 17px Georgia,serif}
 .gear{background:none;border:0;color:var(--dim);padding:6px;display:grid;place-items:center;border-radius:6px;font-weight:400}
@@ -144,7 +142,6 @@ select{width:100%;padding:10px 12px;border-radius:6px;border:1px solid var(--lin
       </section>
     </div>
   </section>
-  <div id="tip" class="tip hidden" role="tooltip"></div>
 </main>
 
 <script>
@@ -178,45 +175,12 @@ async function token(){
   if(Date.now()>t.exp) await tokenRequest({grant_type:'refresh_token',refresh_token:t.refresh});
   return store.get('tok').access;
 }
-/* Spotify API requests are serialized and respect Spotify's Retry-After
-   header. This prevents startup metadata requests from arriving as a burst. */
-let apiQueue=Promise.resolve();
-let apiCooldownUntil=0;
-const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-async function apiRequest(path,opt={}){
-  const maxRetries=4;
-  for(let attempt=0;attempt<=maxRetries;attempt++){
-    const wait=Math.max(0,apiCooldownUntil-Date.now());
-    if(wait) await sleep(wait);
-    const r=await fetch('https://api.spotify.com/v1'+path,{
-      ...opt,
-      headers:{...(opt.headers||{}),Authorization:'Bearer '+await token(),'Content-Type':'application/json'}
-    });
-    if(r.status===204) return null;
-    const j=await r.json().catch(()=>null);
-    if(r.status===429){
-      const reason=j?.error?.reason||j?.reason;
-      if(reason==='QUOTA_EXCEEDED'){
-        throw new Error('Spotify API quota exceeded for this app. This is a Spotify Developer Mode quota restriction, not a temporary request burst. Try again after the quota window resets or check your app quota in the Spotify Developer Dashboard.');
-      }
-      const headerSeconds=Number(r.headers.get('Retry-After'));
-      const delay=Number.isFinite(headerSeconds)&&headerSeconds>0
-        ? headerSeconds*1000
-        : Math.min(30000,1000*Math.pow(2,attempt));
-      apiCooldownUntil=Math.max(apiCooldownUntil,Date.now()+delay);
-      if(attempt===maxRetries){
-        throw new Error('Spotify is rate-limiting this app. Wait a little and try again.');
-      }
-      continue;
-    }
-    if(!r.ok) throw new Error(j?.error?.message||('Spotify error '+r.status));
-    return j;
-  }
-}
-function api(path,opt={}){
-  const request=apiQueue.then(()=>apiRequest(path,opt));
-  apiQueue=request.catch(()=>{});
-  return request;
+async function api(path,opt={}){
+  const r=await fetch('https://api.spotify.com/v1'+path,{...opt,headers:{Authorization:'Bearer '+await token(),'Content-Type':'application/json'}});
+  if(r.status===204) return null;
+  const j=await r.json().catch(()=>null);
+  if(!r.ok) throw new Error(j?.error?.message||('Spotify error '+r.status));
+  return j;
 }
 
 /* ---------- station clock ---------- */
@@ -349,32 +313,13 @@ document.addEventListener('keydown',e=>{        // arrow keys switch stations fr
 });
 
 let managing=false;
-function cleanDesc(raw){const t=document.createElement('textarea');t.innerHTML=String(raw||'').replace(/<[^>]*>/g,'');return t.value.trim()}
-async function loadDesc(st){
-  if(st.desc!==undefined) return;
-  try{const j=await api(`/playlists/${st.id}?fields=description`);const d=cleanDesc(j.description);if(d!==st.desc){st.desc=d;store.set('stations',stations)}}catch{}
-}
-function hideTip(){$('tip').classList.add('hidden')}
-function showTip(st,el,side){                       // playlist description on hover or focus
-  if(st.desc===undefined) return;
-  const t=$('tip');t.innerHTML='';
-  const b=document.createElement('b');b.textContent=st.name;
-  const d=document.createElement('span');d.textContent=st.desc||'No description for this playlist.';
-  t.append(b,d);t.style.left='0';t.style.top='0';t.classList.remove('hidden');
-  const r=el.getBoundingClientRect(),w=t.offsetWidth,h=t.offsetHeight;
-  let x,y;
-  if(side==='row'){x=r.right+12;y=r.top;if(x+w>innerWidth-8)x=Math.max(8,r.left-w-12)}
-  else{x=r.left+r.width/2-w/2;y=r.bottom+8;if(y+h>innerHeight-8)y=r.top-h-8}
-  t.style.left=Math.min(Math.max(8,x),innerWidth-w-8)+'px';
-  t.style.top=Math.min(Math.max(8,y),innerHeight-h-8)+'px';
-}
 function thumb(st,cls=''){
   const mk=()=>{const d=document.createElement('div');d.className='th '+cls;d.style.setProperty('--h',Math.round(hashHue(st.id)*360));d.textContent=(st.name||'?').trim().charAt(0).toUpperCase();return d};
   if(!st.img) return mk();
   const i=document.createElement('img');i.className='th '+cls;i.alt='';i.src=st.img;i.onerror=()=>i.replaceWith(mk());return i;
 }
 async function loadThumb(st){                      // playlist cover, or the first song's album art
-  if(st.img) return;
+  if(st.img) return;                                  // use saved artwork; avoid repeat API calls
   try{
     let url=null;
     try{const im=await api(`/playlists/${st.id}/images`);url=im?.[0]?.url}catch{}
@@ -382,14 +327,7 @@ async function loadThumb(st){                      // playlist cover, or the fir
     if(url&&url!==st.img){st.img=url;store.set('stations',stations);if(!editing)render()}
   }catch{}
 }
-async function loadThumbs(){
-  // Cached covers/descriptions are skipped. Remaining requests run through api()
-  // one at a time and automatically wait when Spotify returns HTTP 429.
-  for(const st of stations.slice()){
-    if(!st.img) await loadThumb(st);
-    if(st.desc===undefined) await loadDesc(st);
-  }
-}
+async function loadThumbs(){for(const st of stations.slice()) await loadThumb(st)}
 function renderDial(){
   const scale=$('scale');scale.innerHTML='';
   if(!stations.length){
@@ -413,12 +351,10 @@ function renderDial(){
     const fs=document.createElement('span');fs.textContent=f1(st.freq);tk.append(fs);
     tk.setAttribute('aria-label','Tune to '+st.name);
     tk.onclick=()=>tune(st);
-    tk.onmouseenter=tk.onfocus=()=>showTip(st,tk,'tick');tk.onmouseleave=tk.onblur=hideTip;
     scale.appendChild(tk);
   }
 }
 function render(){
-  hideTip();
   $('side').classList.toggle('manage',managing);$('gear').setAttribute('aria-pressed',managing);
   const list=$('list');list.innerHTML='';
   renderDial();
@@ -431,8 +367,6 @@ function render(){
     row.children[2].onclick=()=>{editing=editing===st.id?null:st.id;render()};
     row.children[3].onclick=()=>{stations=stations.filter(x=>x.id!==st.id);store.set('stations',stations);if(current===st.id){current=null;if(player)player.pause();resetTint()}render()};
     row.prepend(thumb(st,'sm'));
-    row.onmouseenter=()=>showTip(st,row,'row');row.onmouseleave=hideTip;
-    row.addEventListener('focusin',()=>showTip(st,row,'row'));row.addEventListener('focusout',hideTip);
     list.appendChild(row);
     if(editing===st.id){
       const f=document.createElement('form');f.className='edit';
@@ -469,7 +403,7 @@ $('addf').onsubmit=e=>{
   if(!(f>=FMIN&&f<=FMAX)||!free(f)) return say('Pick a free frequency from 88.0 to 108.0, at least 0.4 MHz from other stations.',true);
   const ns={id:m[1],name:$('nname').value.trim(),freq:f,order:'shuffle',seed:''};stations.push(ns);
   stations.sort((a,b)=>a.freq-b.freq);
-  store.set('stations',stations);$('nname').value='';$('nurl').value='';$('nfreq').value='';say('');render();loadThumb(ns);loadDesc(ns);
+  store.set('stations',stations);$('nname').value='';$('nurl').value='';$('nfreq').value='';say('');render();loadThumb(ns);
 };
 let muted=false;
 function syncVolUI(){
