@@ -359,9 +359,10 @@ function renderDial(){
   if(ci<0) ci=stations.findIndex(s=>Math.abs(s.freq-freq)<.05);
   if(ci<0) ci=0;
   $('needle').style.opacity=1;
-  const spots=[10,30,50,70,90],n=stations.length;
+  const spots=[10,30,50,70,90];
   for(let off=-2;off<=2;off++){
-    const idx=((ci+off)%n+n)%n;
+    const idx=ci+off;
+    if(idx<0||idx>=stations.length) continue;
     const st=stations[idx],dist=Math.abs(off),on=st.id===current;
     const tk=document.createElement('button');
     tk.className=`tick d${dist}`+(on?' on':'');
