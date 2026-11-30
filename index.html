@@ -178,12 +178,45 @@ async function token(){
   if(Date.now()>t.exp) await tokenRequest({grant_type:'refresh_token',refresh_token:t.refresh});
   return store.get('tok').access;
 }
-async function api(path,opt={}){
-  const r=await fetch('https://api.spotify.com/v1'+path,{...opt,headers:{Authorization:'Bearer '+await token(),'Content-Type':'application/json'}});
-  if(r.status===204) return null;
-  const j=await r.json().catch(()=>null);
-  if(!r.ok) throw new Error(j?.error?.message||('Spotify error '+r.status));
-  return j;
+/* Spotify API requests are serialized and respect Spotify's Retry-After
+   header. This prevents startup metadata requests from arriving as a burst. */
+let apiQueue=Promise.resolve();
+let apiCooldownUntil=0;
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function apiRequest(path,opt={}){
+  const maxRetries=4;
+  for(let attempt=0;attempt<=maxRetries;attempt++){
+    const wait=Math.max(0,apiCooldownUntil-Date.now());
+    if(wait) await sleep(wait);
+    const r=await fetch('https://api.spotify.com/v1'+path,{
+      ...opt,
+      headers:{...(opt.headers||{}),Authorization:'Bearer '+await token(),'Content-Type':'application/json'}
+    });
+    if(r.status===204) return null;
+    const j=await r.json().catch(()=>null);
+    if(r.status===429){
+      const reason=j?.error?.reason||j?.reason;
+      if(reason==='QUOTA_EXCEEDED'){
+        throw new Error('Spotify API quota exceeded for this app. This is a Spotify Developer Mode quota restriction, not a temporary request burst. Try again after the quota window resets or check your app quota in the Spotify Developer Dashboard.');
+      }
+      const headerSeconds=Number(r.headers.get('Retry-After'));
+      const delay=Number.isFinite(headerSeconds)&&headerSeconds>0
+        ? headerSeconds*1000
+        : Math.min(30000,1000*Math.pow(2,attempt));
+      apiCooldownUntil=Math.max(apiCooldownUntil,Date.now()+delay);
+      if(attempt===maxRetries){
+        throw new Error('Spotify is rate-limiting this app. Wait a little and try again.');
+      }
+      continue;
+    }
+    if(!r.ok) throw new Error(j?.error?.message||('Spotify error '+r.status));
+    return j;
+  }
+}
+function api(path,opt={}){
+  const request=apiQueue.then(()=>apiRequest(path,opt));
+  apiQueue=request.catch(()=>{});
+  return request;
 }
 
 /* ---------- station clock ---------- */
@@ -318,6 +351,7 @@ document.addEventListener('keydown',e=>{        // arrow keys switch stations fr
 let managing=false;
 function cleanDesc(raw){const t=document.createElement('textarea');t.innerHTML=String(raw||'').replace(/<[^>]*>/g,'');return t.value.trim()}
 async function loadDesc(st){
+  if(st.desc!==undefined) return;
   try{const j=await api(`/playlists/${st.id}?fields=description`);const d=cleanDesc(j.description);if(d!==st.desc){st.desc=d;store.set('stations',stations)}}catch{}
 }
 function hideTip(){$('tip').classList.add('hidden')}
@@ -340,6 +374,7 @@ function thumb(st,cls=''){
   const i=document.createElement('img');i.className='th '+cls;i.alt='';i.src=st.img;i.onerror=()=>i.replaceWith(mk());return i;
 }
 async function loadThumb(st){                      // playlist cover, or the first song's album art
+  if(st.img) return;
   try{
     let url=null;
     try{const im=await api(`/playlists/${st.id}/images`);url=im?.[0]?.url}catch{}
@@ -347,7 +382,14 @@ async function loadThumb(st){                      // playlist cover, or the fir
     if(url&&url!==st.img){st.img=url;store.set('stations',stations);if(!editing)render()}
   }catch{}
 }
-async function loadThumbs(){for(const st of stations.slice()){await loadThumb(st);await loadDesc(st)}}
+async function loadThumbs(){
+  // Cached covers/descriptions are skipped. Remaining requests run through api()
+  // one at a time and automatically wait when Spotify returns HTTP 429.
+  for(const st of stations.slice()){
+    if(!st.img) await loadThumb(st);
+    if(st.desc===undefined) await loadDesc(st);
+  }
+}
 function renderDial(){
   const scale=$('scale');scale.innerHTML='';
   if(!stations.length){
