@@ -27,17 +27,20 @@ code{background:var(--bg);padding:1px 6px;border-radius:4px;font-size:14px;word-
 ol{padding-left:20px;margin:8px 0}
 /* dial */
 .tuner{display:flex;gap:16px;align-items:center;margin-bottom:20px}
-.dial{position:relative;height:112px;margin:0;flex:1;border:1px solid var(--line);border-radius:10px;background:linear-gradient(#26384a,#1c2a38);overflow:hidden}
+.dial{position:relative;height:132px;margin:0;flex:1;border:1px solid var(--line);border-radius:10px;background:linear-gradient(#26384a,#1c2a38);overflow:hidden}
 .scale{position:absolute;left:16px;right:16px;top:0;bottom:0}
-.tick{position:absolute;top:10px;transform:translateX(-50%);z-index:2;display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:0;color:var(--dim);padding:0 3px;font-weight:400}
+.tick{position:absolute;top:50%;transform:translate(-50%,-50%);z-index:2;display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:0;color:var(--dim);padding:0 3px;font-weight:400;transition:left .2s ease,opacity .2s ease,color .15s}
 .tick span{font:12px/1 Georgia,serif}
 .tick.on{color:var(--brass)}
+.tick.d0 .th{width:76px;height:76px;font-size:30px}
+.tick.d1 .th{width:50px;height:50px;font-size:18px;opacity:.88}
+.tick.d2 .th{width:38px;height:38px;font-size:14px;opacity:.65}
 .th{width:50px;height:50px;flex:none;border-radius:6px;object-fit:cover;display:grid;place-items:center;border:2px solid transparent;background:hsl(var(--h,210) 35% 28%);font:600 18px Georgia,serif;color:var(--ink)}
 .th.sm{width:40px;height:40px;font-size:16px}
 .th{transition:width .15s,height .15s}
-.tick.on .th{width:64px;height:64px;font-size:26px;border-color:var(--brass);box-shadow:0 0 12px rgba(210,168,90,.5)}
+.tick.on .th{border-color:var(--brass);box-shadow:0 0 12px rgba(210,168,90,.5)}
 .st.on .th{border-color:var(--brass)}
-.needle{position:absolute;top:0;bottom:0;width:2px;background:var(--brass);box-shadow:0 0 12px var(--brass);transition:left .18s cubic-bezier(.2,.9,.3,1.2);pointer-events:none;z-index:1}
+.needle{position:absolute;top:6px;bottom:6px;left:50%;transform:translateX(-50%);width:2px;background:var(--brass);box-shadow:0 0 12px var(--brass);pointer-events:none;z-index:3}
 .empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim)}
 /* now playing */
 .stage{display:grid;grid-template-columns:320px 1fr;gap:24px;align-items:start}
@@ -50,7 +53,10 @@ ol{padding-left:20px;margin:8px 0}
 .bar{height:5px;width:100%;max-width:440px;background:rgba(255,255,255,.18);border-radius:3px;margin-top:24px}
 .bar i{display:block;height:100%;width:0;background:var(--brass);border-radius:2px}
 .vol{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px;margin-top:20px}
-.vol input{width:110px;padding:0}
+.vol input[type=range]{--v:15%;-webkit-appearance:none;appearance:none;width:140px;height:6px;padding:0;border:0;border-radius:999px;background:linear-gradient(to right,var(--brass) 0 var(--v),rgba(255,255,255,.18) var(--v) 100%);cursor:pointer}
+.vol input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:16px;height:16px;border-radius:50%;background:var(--brass);border:2px solid var(--ink);box-shadow:0 0 8px rgba(0,0,0,.45);cursor:pointer;transition:transform .12s ease}
+.vol input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.15)}
+.vol input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--brass);border:2px solid var(--ink);box-shadow:0 0 8px rgba(0,0,0,.45);cursor:pointer}
 /* stations */
 .st{display:grid;grid-template-columns:40px 1fr;align-items:center;gap:0 10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .st .th{grid-column:1;grid-row:1/3}.st .n{grid-column:2;grid-row:1}.st .f{grid-column:2;grid-row:2}
@@ -112,7 +118,7 @@ select{width:100%;padding:10px 12px;border-radius:6px;border:1px solid var(--lin
 
   <section id="app" class="hidden">
     <div class="tuner">
-      <div class="dial" id="dial"><div class="scale" id="scale"></div><div class="needle" id="needle" style="left:16px"></div></div>
+      <div class="dial" id="dial"><div class="scale" id="scale"></div><div class="needle" id="needle"></div></div>
       <div class="kw"><div class="knob" id="knob" tabindex="0" role="slider" aria-label="Tuning knob" aria-valuemin="88" aria-valuemax="108" aria-valuenow="88"><i></i></div><div class="mhz" id="mhz">88.0 MHz</div></div>
     </div>
     <div class="stage">
@@ -134,7 +140,7 @@ select{width:100%;padding:10px 12px;border-radius:6px;border:1px solid var(--lin
         <div class="a" id="artist">&nbsp;</div>
         <div class="bar"><i id="prog"></i></div>
         <div class="times"><span id="tcur">0:00</span><span id="tleft">-0:00</span></div>
-        <div class="vol"><label class="chk"><input type="checkbox" id="stat" checked> Click sound</label><button class="ghost" id="mute" aria-pressed="false">Mute</button><input id="vol" type="range" min="0" max="100" value="80" aria-label="Volume"></div>
+        <div class="vol"><label class="chk"><input type="checkbox" id="stat" checked> Click sound</label><button class="ghost" id="mute" aria-pressed="false">Mute</button><input id="vol" type="range" min="0" max="100" value="15" aria-label="Volume"></div>
       </section>
     </div>
   </section>
@@ -224,7 +230,7 @@ async function tune(st){
 /* ---------- player ---------- */
 function startPlayer(){
   window.onSpotifyWebPlaybackSDKReady=()=>{
-    player=new Spotify.Player({name:'Spentral Radio',getOAuthToken:cb=>token().then(cb),volume:.8});
+    player=new Spotify.Player({name:'Spentral Radio',getOAuthToken:cb=>token().then(cb),volume:.15});
     player.addListener('ready',e=>{deviceId=e.device_id;say('Ready. Pick a station.')});
     player.addListener('initialization_error',e=>say(e.message,true));
     player.addListener('authentication_error',e=>say(e.message+' Log in again.',true));
@@ -272,9 +278,10 @@ function setFreq(f){
   $('mhz').textContent=f1(freq)+' MHz';
   const i=stations.findIndex(s=>Math.abs(s.freq-freq)<.05),n=stations.length;
   $('needle').style.opacity=i<0?0:1;
-  if(i>=0) $('needle').style.left=`calc(16px + (100% - 32px) * ${(i+.5)/n})`;
+  if(i>=0) $('needle').style.left='50%';
   $('knob').style.transform=`rotate(${n>1&&i>=0?i/(n-1)*300-150:pos(freq)*300-150}deg)`;
   $('knob').setAttribute('aria-valuenow',freq);
+  renderDial();
 }
 /* the knob hops one station at a time */
 let want=null,burstT=null;
@@ -341,16 +348,40 @@ async function loadThumb(st){                      // playlist cover, or the fir
   }catch{}
 }
 async function loadThumbs(){for(const st of stations.slice()){await loadThumb(st);await loadDesc(st)}}
+function renderDial(){
+  const scale=$('scale');scale.innerHTML='';
+  if(!stations.length){
+    const e=document.createElement('div');e.className='empty';e.textContent='No stations yet. Add one below.';scale.appendChild(e);
+    $('needle').style.opacity=0;
+    return;
+  }
+  let ci=stations.findIndex(s=>s.id===(want??current));
+  if(ci<0) ci=stations.findIndex(s=>Math.abs(s.freq-freq)<.05);
+  if(ci<0) ci=0;
+  $('needle').style.opacity=1;
+  const spots=[10,30,50,70,90];
+  for(let off=-2;off<=2;off++){
+    const idx=ci+off;
+    if(idx<0||idx>=stations.length) continue;
+    const st=stations[idx],dist=Math.abs(off),on=st.id===current;
+    const tk=document.createElement('button');
+    tk.className=`tick d${dist}`+(on?' on':'');
+    tk.style.left=spots[off+2]+'%';
+    tk.append(thumb(st));
+    const fs=document.createElement('span');fs.textContent=f1(st.freq);tk.append(fs);
+    tk.setAttribute('aria-label','Tune to '+st.name);
+    tk.onclick=()=>tune(st);
+    tk.onmouseenter=tk.onfocus=()=>showTip(st,tk,'tick');tk.onmouseleave=tk.onblur=hideTip;
+    scale.appendChild(tk);
+  }
+}
 function render(){
   hideTip();
   $('side').classList.toggle('manage',managing);$('gear').setAttribute('aria-pressed',managing);
-  const scale=$('scale'),list=$('list');scale.innerHTML='';list.innerHTML='';
-  if(!stations.length){const e=document.createElement('div');e.className='empty';e.textContent='No stations yet. Add one below.';scale.appendChild(e)}
-  stations.forEach((st,k)=>{
+  const list=$('list');list.innerHTML='';
+  renderDial();
+  stations.forEach((st)=>{
     const on=st.id===current;
-    const tk=document.createElement('button');tk.className='tick'+(on?' on':'');tk.style.left=((k+.5)/stations.length*100)+'%';tk.append(thumb(st));const fs=document.createElement('span');fs.textContent=f1(st.freq);tk.append(fs);tk.setAttribute('aria-label','Tune to '+st.name);tk.onclick=()=>tune(st);
-    tk.onmouseenter=tk.onfocus=()=>showTip(st,tk,'tick');tk.onmouseleave=tk.onblur=hideTip;
-    scale.appendChild(tk);
     const row=document.createElement('div');row.className='st'+(on?' on':'');
     row.innerHTML='<span class="f"></span><button class="n"></button><button class="x" data-a="edit">Edit</button><button class="x" data-a="del" aria-label="Remove station">×</button>';
     row.children[0].textContent=f1(st.freq);row.children[1].textContent=st.name;
@@ -399,9 +430,14 @@ $('addf').onsubmit=e=>{
   store.set('stations',stations);$('nname').value='';$('nurl').value='';$('nfreq').value='';say('');render();loadThumb(ns);loadDesc(ns);
 };
 let muted=false;
-function setMuted(m){muted=m;$('mute').textContent=m?'Unmute':'Mute';$('mute').setAttribute('aria-pressed',m);if(player)player.setVolume(m?0:$('vol').value/100);updateStatus()}
+function syncVolUI(){
+  const pct=muted?0:Number($('vol').value);
+  $('vol').style.setProperty('--v',pct+'%');
+}
+function setMuted(m){muted=m;$('mute').textContent=m?'Unmute':'Mute';$('mute').setAttribute('aria-pressed',m);if(player)player.setVolume(m?0:$('vol').value/100);syncVolUI();updateStatus()}
 $('mute').onclick=()=>setMuted(!muted);
-$('vol').oninput=()=>{if(muted)setMuted(false);else if(player)player.setVolume($('vol').value/100)};
+$('vol').oninput=()=>{if(muted)setMuted(false);else if(player)player.setVolume($('vol').value/100);syncVolUI()};
+syncVolUI();
 
 /* ---------- background follows the album art ---------- */
 const DEFAULT_TINT=['#2d4a63','#14222f'];
