@@ -117,7 +117,7 @@ select{width:100%;padding:10px 12px;border-radius:6px;border:1px solid var(--lin
   <section id="app" class="hidden">
     <div class="tuner">
       <div class="dial" id="dial"><div class="scale" id="scale"></div><div class="needle" id="needle"></div></div>
-      <div class="kw"><div class="knob" id="knob" tabindex="0" role="slider" aria-label="Tuning knob" aria-valuemin="88" aria-valuemax="108" aria-valuenow="88"><i></i></div><div class="mhz" id="mhz">88.0 MHz</div></div>
+      <div class="kw"><div class="knob" id="knob" tabindex="0" role="slider" aria-label="Tuning knob" aria-valuemin="80" aria-valuemax="120" aria-valuenow="80"><i></i></div><div class="mhz" id="mhz">80.0 MHz</div></div>
     </div>
     <div class="stage">
       <aside class="panel side" id="side">
@@ -126,7 +126,7 @@ select{width:100%;padding:10px 12px;border-radius:6px;border:1px solid var(--lin
         <form class="add" id="addf">
           <input id="nname" placeholder="Station name" required>
           <input id="nurl" placeholder="Paste a Spotify playlist link" required>
-          <input id="nfreq" type="number" min="88" max="108" step="0.1" placeholder="MHz" aria-label="Frequency in MHz">
+          <input id="nfreq" type="number" min="80" max="120" step="0.1" placeholder="MHz" aria-label="Frequency in MHz">
           <button>Add station</button>
         </form>
         <p id="msg"></p>
@@ -258,7 +258,7 @@ function updateStatus(){
 }
 
 /* ---------- UI ---------- */
-const FMIN=88,FMAX=108;
+const FMIN=80,FMAX=120;
 let freq=FMIN,rawF=FMIN,settleT=null,actx=null,noise=null,editing=null;
 const f1=n=>(+n).toFixed(1), pos=f=>(f-FMIN)/(FMAX-FMIN), clampF=f=>Math.min(FMAX,Math.max(FMIN,f));
 
@@ -370,14 +370,13 @@ function render(){
     list.appendChild(row);
     if(editing===st.id){
       const f=document.createElement('form');f.className='edit';
-      f.innerHTML='<label>Name<input name="n" required></label><label>Frequency (MHz)<input name="f" type="number" min="88" max="108" step="0.1" required></label><label>Song order<select name="o"><option value="shuffle">Shuffled</option><option value="order">Playlist order</option></select></label><label>Shuffle seed<input name="s" placeholder="Type anything to remix the order"></label><div><button>Save</button><button type="button" class="ghost">Cancel</button></div>';
+      f.innerHTML='<label>Name<input name="n" required></label><label>Frequency (MHz)<input name="f" type="number" min="80" max="120" step="0.1" required></label><label>Song order<select name="o"><option value="shuffle">Shuffled</option><option value="order">Playlist order</option></select></label><label>Shuffle seed<input name="s" placeholder="Type anything to remix the order"></label><div><button>Save</button><button type="button" class="ghost">Cancel</button></div>';
       const el=f.elements;el.n.value=st.name;el.f.value=f1(st.freq);el.o.value=st.order||'shuffle';el.s.value=st.seed||'';
       f.querySelector('.ghost').onclick=()=>{editing=null;render()};
       f.onsubmit=e=>{
         e.preventDefault();
         const nf=Math.round(parseFloat(el.f.value)*10)/10;
-        if(!(nf>=FMIN&&nf<=FMAX)) return say('Frequency must be between 88.0 and 108.0.',true);
-        if(stations.some(s=>s.id!==st.id&&Math.abs(s.freq-nf)<0.4)) return say('Another station is too close. Keep stations 0.4 MHz apart.',true);
+        if(!(nf>=FMIN&&nf<=FMAX)) return say('Frequency must be between 80.0 and 120.0.',true);
         const reorder=el.o.value!==(st.order||'shuffle')||el.s.value.trim()!==(st.seed||'');
         Object.assign(st,{name:el.n.value.trim(),freq:nf,order:el.o.value,seed:el.s.value.trim()});
         stations.sort((a,b)=>a.freq-b.freq);store.set('stations',stations);editing=null;say('');
@@ -396,11 +395,10 @@ $('addf').onsubmit=e=>{
   const m=$('nurl').value.match(/playlist[\/:]([A-Za-z0-9]+)/);
   if(!m) return say('That doesn’t look like a Spotify playlist link.',true);
   if(stations.some(s=>s.id===m[1])) return say('That playlist is already a station.',true);
-  const free=f=>!stations.some(s=>Math.abs(s.freq-f)<0.4);
   let f=parseFloat($('nfreq').value);
-  if(isNaN(f)){f=88.5;while(f<=107.5&&!free(f))f+=0.5}
+  if(isNaN(f)) f=88.5;
   f=Math.round(f*10)/10;
-  if(!(f>=FMIN&&f<=FMAX)||!free(f)) return say('Pick a free frequency from 88.0 to 108.0, at least 0.4 MHz from other stations.',true);
+  if(!(f>=FMIN&&f<=FMAX)) return say('Pick a frequency from 80.0 to 120.0 MHz.',true);
   const ns={id:m[1],name:$('nname').value.trim(),freq:f,order:'shuffle',seed:''};stations.push(ns);
   stations.sort((a,b)=>a.freq-b.freq);
   store.set('stations',stations);$('nname').value='';$('nurl').value='';$('nfreq').value='';say('');render();loadThumb(ns);
