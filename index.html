@@ -27,16 +27,25 @@ code{background:var(--bg);padding:1px 6px;border-radius:4px;font-size:14px;word-
 ol{padding-left:20px;margin:8px 0}
 /* station bar */
 .tuner{display:flex;gap:10px;align-items:center;margin-bottom:20px}
-.strip{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;padding:10px;min-height:104px;align-items:center;border:1px solid var(--line);border-radius:10px;background:linear-gradient(#26384a,#1c2a38);scrollbar-width:thin}
-.tile{flex:none;width:86px;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;color:var(--dim);padding:6px 4px;border-radius:8px;font-weight:400}
+.dialwrap{flex:1;min-width:0;position:relative;border:1px solid var(--line);border-radius:10px;background:linear-gradient(#26384a,#1c2a38);overflow:hidden}
+.strip{position:relative;display:flex;gap:4px;overflow-x:auto;padding:12px 0 30px;align-items:flex-end;min-height:196px;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.strip::before,.strip::after{content:'';flex:none;width:calc(50% - 70px)}
+.strip.none::before,.strip.none::after{display:none}
+.pointer{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:0;height:0;border-left:13px solid transparent;border-right:13px solid transparent;border-bottom:22px solid var(--brass);filter:drop-shadow(0 0 8px rgba(210,168,90,.7));pointer-events:none}
+.tile{flex:none;width:86px;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;color:var(--dim);padding:6px 4px 0;border-radius:8px;font-weight:400}
 .tile:hover{background:rgba(255,255,255,.06)}
 .tile .th{width:56px;height:56px;font-size:22px}
 .tile .nm{font-size:12px;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
 .tile .fr{font:11px/1 Georgia,serif}
-.tile.on{color:var(--brass)}
-.tile.on .nm{color:var(--brass)}
-.tile.on .th{border-color:var(--brass);box-shadow:0 0 12px rgba(210,168,90,.5)}
-.empty{width:100%;text-align:center;color:var(--dim)}
+.tile .tk{width:1px;height:10px;margin-top:2px;background:var(--dim);opacity:.7}
+.tile.on{width:132px;color:var(--brass)}
+.tile.on .th{width:96px;height:96px;font-size:36px;border-color:var(--brass);box-shadow:0 0 16px rgba(210,168,90,.55)}
+.tile.on .nm{font-size:15px;font-weight:600;max-width:124px;color:var(--brass)}
+.tile.on .fr{font-size:13px}
+.tile.on .tk{width:2px;height:20px;background:var(--brass);opacity:1}
+.empty{margin:auto}
+.empty{text-align:center;color:var(--dim);padding:0 20px}
 .th{width:50px;height:50px;flex:none;border-radius:6px;object-fit:cover;display:grid;place-items:center;border:2px solid transparent;background:hsl(var(--h,210) 35% 28%);font:600 18px Georgia,serif;color:var(--ink)}
 .th.sm{width:40px;height:40px;font-size:16px}
 .st.on .th{border-color:var(--brass)}
@@ -102,7 +111,7 @@ select{width:100%;padding:10px 12px;border-radius:6px;border:1px solid var(--lin
 
   <section id="app" class="hidden">
     <div class="tuner">
-      <div class="strip" id="strip"></div>
+      <div class="dialwrap"><div class="strip" id="strip"></div><div class="pointer"></div></div>
       <button class="gear" id="gear" aria-label="Station settings" aria-pressed="false" title="Station settings"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     </div>
     <div class="stage" id="stage">
@@ -314,11 +323,12 @@ function thumb(st,cls=''){
   const i=document.createElement('img');i.className='th '+cls;i.alt='';i.src=st.img;i.onerror=()=>i.replaceWith(mk());return i;
 }
 function renderStrip(){
-  const strip=$('strip');strip.innerHTML='';
+  const strip=$('strip'),prev=strip.scrollLeft;strip.innerHTML='';
+  strip.classList.toggle('none',!stations.length);
   if(!stations.length){
     const e=document.createElement('div');e.className='empty';e.textContent='No stations yet. Tap the gear to add one.';strip.appendChild(e);return;
   }
-  const hi=want??current;
+  const hi=want??current;let focus=null;
   for(const st of stations){
     const tk=document.createElement('button');
     tk.className='tile'+(st.id===hi?' on':'');
@@ -326,12 +336,17 @@ function renderStrip(){
     tk.append(thumb(st));
     const nm=document.createElement('span');nm.className='nm';nm.textContent=st.name;
     const fr=document.createElement('span');fr.className='fr';fr.textContent=f1(st.freq);
-    tk.append(nm,fr);
+    const tick=document.createElement('i');tick.className='tk';
+    tk.append(nm,fr,tick);
     tk.onclick=()=>tune(st);
     strip.appendChild(tk);
-    if(st.id===hi) requestAnimationFrame(()=>tk.scrollIntoView({inline:'center',block:'nearest'}));
+    if(st.id===hi) focus=tk;
   }
+  focus=focus||strip.querySelector('.tile');
+  strip.scrollLeft=prev;
+  requestAnimationFrame(()=>strip.scrollTo({left:focus.offsetLeft-strip.clientWidth/2+focus.offsetWidth/2,behavior:'smooth'}));
 }
+window.addEventListener('resize',()=>{if(!$('app').classList.contains('hidden'))renderStrip()});
 function render(){
   $('side').classList.toggle('hidden',!managing);$('stage').classList.toggle('solo',!managing);
   $('gear').setAttribute('aria-pressed',managing);
