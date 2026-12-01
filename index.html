@@ -139,6 +139,10 @@ const $=id=>document.getElementById(id);
 const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
 let stations=store.get('stations',[]).map(s=>{const o={order:'shuffle',seed:'',...s,freq:parseFloat(s.freq)};if(!o.cov)delete o.img;return o}), current=null, pending=null, player=null, deviceId=null, cache={}, tuning=false;
 
+if(store.get('covv',0)<3){                          // one-time wipe of thumbnails saved by older versions
+  stations.forEach(s=>{delete s.img;delete s.cov});
+  store.set('stations',stations);store.del('coverfail');store.del('thumbfail');store.set('covv',3);
+}
 function say(t,err){const m=$('msg');m.textContent=t;m.className=err?'err':''}
 
 /* ---------- auth (PKCE) ---------- */
@@ -218,10 +222,14 @@ async function ensureCover(st){                     // playlist cover: one call 
   const fails=store.get('coverfail',{});
   if(Date.now()-(fails[st.id]||0)<864e5) return;    // failed within a day: don't retry
   try{
-    const im=await api(`/playlists/${st.id}/images`),u=im?.[0]?.url;
-    if(!u) throw new Error('no cover');
+    let u=null;
+    try{const im=await api(`/playlists/${st.id}/images`);u=im?.[0]?.url}catch(e){if(e.rate)throw e}
+    if(!u){const p=await api(`/playlists/${st.id}?fields=images`);u=p?.images?.[0]?.url}
+    if(!u) throw new Error('Spotify returned no cover image');
     st.img=u;st.cov=true;store.set('stations',stations);if(!editing)render();
-  }catch(e){if(!e.rate){fails[st.id]=Date.now();store.set('coverfail',fails)}}
+  }catch(e){
+    if(!e.rate){fails[st.id]=Date.now();store.set('coverfail',fails);say('Couldn’t load the cover for '+st.name+': '+e.message+'. You can paste an image link under Edit.',true)}
+  }
 }
 let tuneT=null,lastTuneAt=0,want=null;
 function tune(st){
@@ -341,8 +349,8 @@ function render(){
     list.appendChild(row);
     if(editing===st.id){
       const f=document.createElement('form');f.className='edit';
-      f.innerHTML='<label>Name<input name="n" required></label><label>Frequency (MHz)<input name="f" type="number" min="80" max="120" step="0.1" required></label><label>Song order<select name="o"><option value="shuffle">Shuffled</option><option value="order">Playlist order</option></select></label><label>Shuffle seed<input name="s" placeholder="Type anything to remix the order"></label><div><button>Save</button><button type="button" class="ghost">Cancel</button></div>';
-      const el=f.elements;el.n.value=st.name;el.f.value=f1(st.freq);el.o.value=st.order||'shuffle';el.s.value=st.seed||'';
+      f.innerHTML='<label>Name<input name="n" required></label><label>Frequency (MHz)<input name="f" type="number" min="80" max="120" step="0.1" required></label><label>Song order<select name="o"><option value="shuffle">Shuffled</option><option value="order">Playlist order</option></select></label><label>Shuffle seed<input name="s" placeholder="Type anything to remix the order"></label><label>Cover image link (optional)<input name="c" placeholder="https://… leave empty for the Spotify cover"></label><div><button>Save</button><button type="button" class="ghost">Cancel</button></div>';
+      const el=f.elements;el.n.value=st.name;el.f.value=f1(st.freq);el.o.value=st.order||'shuffle';el.s.value=st.seed||'';el.c.value=st.custom?st.img:'';
       f.querySelector('.ghost').onclick=()=>{editing=null;render()};
       f.onsubmit=e=>{
         e.preventDefault();
@@ -350,6 +358,9 @@ function render(){
         if(!(nf>=FMIN&&nf<=FMAX)) return say('Frequency must be between 80.0 and 120.0.',true);
         const reorder=el.o.value!==(st.order||'shuffle')||el.s.value.trim()!==(st.seed||'');
         Object.assign(st,{name:el.n.value.trim(),freq:nf,order:el.o.value,seed:el.s.value.trim()});
+        const cu=el.c.value.trim();
+        if(cu){st.img=cu;st.cov=true;st.custom=true}
+        else if(st.custom){delete st.img;delete st.cov;delete st.custom;const cf=store.get('coverfail',{});delete cf[st.id];store.set('coverfail',cf)}
         stations.sort((a,b)=>a.freq-b.freq);store.set('stations',stations);editing=null;say('');
         if(current===st.id&&reorder)tune(st);
         render();
