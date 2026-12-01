@@ -137,7 +137,7 @@ const EPOCH=Date.UTC(2024,0,1);           // every station's clock starts here
 const QUEUE=50;                           // tracks handed to Spotify per tune-in
 const $=id=>document.getElementById(id);
 const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
-let stations=store.get('stations',[]).map(s=>({order:'shuffle',seed:'',...s,freq:parseFloat(s.freq)})), current=null, pending=null, player=null, deviceId=null, cache={}, tuning=false;
+let stations=store.get('stations',[]).map(s=>{const o={order:'shuffle',seed:'',...s,freq:parseFloat(s.freq)};if(!o.cov)delete o.img;return o}), current=null, pending=null, player=null, deviceId=null, cache={}, tuning=false;
 
 function say(t,err){const m=$('msg');m.textContent=t;m.className=err?'err':''}
 
@@ -213,6 +213,16 @@ function whereNow(tracks){
   for(let i=0;i<tracks.length;i++){if(t<tracks[i].duration_ms) return{i,offset:t}; t-=tracks[i].duration_ms}
   return{i:0,offset:0};
 }
+async function ensureCover(st){                     // playlist cover: one call per station, ever (saved afterwards)
+  if(st.cov) return;
+  const fails=store.get('coverfail',{});
+  if(Date.now()-(fails[st.id]||0)<864e5) return;    // failed within a day: don't retry
+  try{
+    const im=await api(`/playlists/${st.id}/images`),u=im?.[0]?.url;
+    if(!u) throw new Error('no cover');
+    st.img=u;st.cov=true;store.set('stations',stations);if(!editing)render();
+  }catch(e){if(!e.rate){fails[st.id]=Date.now();store.set('coverfail',fails)}}
+}
 let tuneT=null,lastTuneAt=0,want=null;
 function tune(st){
   if(!deviceId) return say('Player is still starting. Try again in a moment.',true);
@@ -231,6 +241,7 @@ async function runTune(st){
     await api('/me/player/play?device_id='+deviceId,{method:'PUT',body:JSON.stringify({uris,position_ms:offset})});
     lastTuneAt=Date.now();
     say('');
+    ensureCover(st);
   }catch(e){say(e.message,true)}
   tuning=false;
   if(pending){const p=pending;pending=null;if(stations.includes(p))runTune(p)}
@@ -250,9 +261,6 @@ function startPlayer(){
       $('title').textContent=t.name; $('artist').textContent=t.artists.map(a=>a.name).join(', ');
       $('art').src=t.album.images[0]?.url||''; tint(t.album.images[t.album.images.length-1]?.url);
       lastState={pos:s.position,dur:s.duration,paused:s.paused,at:Date.now()};
-      // station artwork comes free from the player: no extra Spotify API calls
-      const cur=stations.find(x=>x.id===current);
-      if(cur&&!cur.img){const u=t.album.images[1]?.url||t.album.images[0]?.url;if(u){cur.img=u;store.set('stations',stations);if(!editing)render()}}
       // queue ran out: rejoin the broadcast
       if(s.paused&&s.position===0&&s.track_window.previous_tracks.length&&current&&!tuning&&Date.now()-lastTuneAt>10000){const st=stations.find(x=>x.id===current);if(st)tune(st)}
     });
