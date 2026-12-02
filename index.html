@@ -323,13 +323,19 @@ function thumb(st,cls=''){
   const i=document.createElement('img');i.className='th '+cls;i.alt='';i.src=st.img;i.onerror=()=>i.replaceWith(mk());return i;
 }
 function renderStrip(){
-  const strip=$('strip'),prev=strip.scrollLeft;strip.innerHTML='';
+  const strip=$('strip');strip.innerHTML='';
   strip.classList.toggle('none',!stations.length);
   if(!stations.length){
     const e=document.createElement('div');e.className='empty';e.textContent='No stations yet. Tap the gear to add one.';strip.appendChild(e);return;
   }
   const hi=want??current;let focus=null;
-  for(const st of stations){
+  let order=stations;                               // rotate so the selected station sits in the middle and the list wraps around
+  const hiIdx=stations.findIndex(s=>s.id===hi);
+  if(hiIdx>=0){
+    const n=stations.length,start=hiIdx-Math.floor(n/2);
+    order=Array.from({length:n},(_,k)=>stations[((start+k)%n+n)%n]);
+  }
+  for(const st of order){
     const tk=document.createElement('button');
     tk.className='tile'+(st.id===hi?' on':'');
     tk.setAttribute('aria-label','Tune to '+st.name);
@@ -343,8 +349,7 @@ function renderStrip(){
     if(st.id===hi) focus=tk;
   }
   focus=focus||strip.querySelector('.tile');
-  strip.scrollLeft=prev;
-  requestAnimationFrame(()=>strip.scrollTo({left:focus.offsetLeft-strip.clientWidth/2+focus.offsetWidth/2,behavior:'smooth'}));
+  strip.scrollLeft=focus.offsetLeft-strip.clientWidth/2+focus.offsetWidth/2;
 }
 window.addEventListener('resize',()=>{if(!$('app').classList.contains('hidden'))renderStrip()});
 function render(){
