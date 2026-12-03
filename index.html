@@ -28,6 +28,7 @@ ol{padding-left:20px;margin:8px 0}
 /* station bar */
 .tuner{display:flex;gap:10px;align-items:center;margin-bottom:20px}
 .dialwrap{flex:1;min-width:0;position:relative;border:1px solid var(--line);border-radius:10px;background:linear-gradient(#26384a,#1c2a38);overflow:hidden}
+.dialwrap::before{content:'';position:absolute;left:0;right:0;top:0;height:16px;z-index:1;pointer-events:none;opacity:.55;background:repeating-linear-gradient(90deg,var(--dim) 0 1px,transparent 1px 50px) top/100% 16px no-repeat,repeating-linear-gradient(90deg,var(--dim) 0 1px,transparent 1px 10px) top/100% 8px no-repeat}
 .strip{position:relative;display:flex;gap:4px;overflow-x:auto;padding:12px 0 30px;align-items:flex-end;min-height:196px;scrollbar-width:none}
 .strip::-webkit-scrollbar{display:none}
 .strip::before,.strip::after{content:'';flex:none;width:calc(50% - 70px)}
