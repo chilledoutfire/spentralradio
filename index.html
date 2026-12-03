@@ -459,22 +459,22 @@ syncVolUI();
 
 /* ---------- tuning click + needle flare ---------- */
 let ac=null;
-function tuneClick(){
+function tuneClick(){                              // mechanical-switch click: a main click, then a quieter second one
   if(muted) return;
   try{
     ac=ac||new(window.AudioContext||window.webkitAudioContext)();
     if(ac.state==='suspended') ac.resume();
-    const t=ac.currentTime,vol=.25+.6*$('vol').value/100;
-    const n=Math.floor(ac.sampleRate*.03),buf=ac.createBuffer(1,n,ac.sampleRate),d=buf.getChannelData(0);
-    for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,5);
-    const src=ac.createBufferSource();src.buffer=buf;
-    const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=2600;bp.Q.value=.9;
-    const g=ac.createGain();g.gain.value=vol;
-    src.connect(bp);bp.connect(g);g.connect(ac.destination);src.start(t);
-    const o=ac.createOscillator(),og=ac.createGain();            // soft mechanical thunk under the click
-    o.frequency.setValueAtTime(180,t);o.frequency.exponentialRampToValueAtTime(60,t+.04);
-    og.gain.setValueAtTime(vol*.8,t);og.gain.exponentialRampToValueAtTime(.001,t+.05);
-    o.connect(og);og.connect(ac.destination);o.start(t);o.stop(t+.06);
+    const t=ac.currentTime,v=.08+.22*$('vol').value/100;
+    const burst=(at,dur,freq,gain)=>{
+      const n=Math.floor(ac.sampleRate*dur),buf=ac.createBuffer(1,n,ac.sampleRate),d=buf.getChannelData(0);
+      for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,8);
+      const src=ac.createBufferSource();src.buffer=buf;
+      const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=freq;bp.Q.value=1.2;
+      const g=ac.createGain();g.gain.value=gain;
+      src.connect(bp);bp.connect(g);g.connect(ac.destination);src.start(at);
+    };
+    burst(t,.01,3200,v*2.2);
+    burst(t+.028,.008,2400,v*1.1);
   }catch{}
 }
 function flare(){const n=$('needle');n.classList.remove('flare');void n.offsetWidth;n.classList.add('flare')}
